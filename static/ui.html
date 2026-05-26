@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="AI-powered freshness detection and dynamic pricing for produce using Qwen3-VL vision model">
+  <title>FreshPrice — AI Freshness &amp; Dynamic Pricing</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍊</text></svg>">
+</head>
+<body>
+  <div class="ambient-bg"></div>
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- LOADING OVERLAY -->
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="spinner"></div>
+    <p id="loadingText">Analyzing freshness with AI...</p>
+  </div>
+
+  <!-- ===== AUTH VIEW ===== -->
+  <div id="authView" class="view active">
+    <div class="auth-container">
+      <div class="auth-card">
+        <div class="auth-header">
+          <div class="logo-lg">🍊</div>
+          <h1>FreshPrice</h1>
+          <p id="authSubtitle">Sign in to your account</p>
+        </div>
+        <div class="auth-error" id="authError"></div>
+
+        <!-- LOGIN FORM -->
+        <form id="loginForm" onsubmit="return handleLogin(event)">
+          <div class="form-group">
+            <label for="loginUser">Username</label>
+            <input class="form-input" id="loginUser" type="text" placeholder="Enter your username" required>
+          </div>
+          <div class="form-group">
+            <label for="loginPass">Password</label>
+            <input class="form-input" id="loginPass" type="password" placeholder="Enter your password" required>
+          </div>
+          <button class="btn btn-primary btn-lg" type="submit" style="width:100%" id="loginBtn">Sign In</button>
+        </form>
+
+        <!-- REGISTER FORM -->
+        <form id="registerForm" style="display:none" onsubmit="return handleRegister(event)">
+          <div class="form-group">
+            <label for="regUser">Username</label>
+            <input class="form-input" id="regUser" type="text" placeholder="Choose a username" required>
+          </div>
+          <div class="form-group">
+            <label for="regEmail">Email</label>
+            <input class="form-input" id="regEmail" type="email" placeholder="your@email.com" required>
+          </div>
+          <div class="form-group">
+            <label for="regPass">Password</label>
+            <input class="form-input" id="regPass" type="password" placeholder="Create a password" required minlength="4">
+          </div>
+          <button class="btn btn-primary btn-lg" type="submit" style="width:100%" id="regBtn">Create Account</button>
+        </form>
+
+        <div class="auth-footer">
+          <span id="authToggleText">Don't have an account?</span>
+          <a id="authToggleLink" onclick="toggleAuthForm()">Sign up</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== MAIN APP VIEW ===== -->
+  <div id="appView" class="view">
+    <!-- NAVBAR -->
+    <nav class="navbar">
+      <a class="navbar-brand" href="#">
+        <div class="logo-icon">🍊</div>
+        <span>FreshPrice</span>
+      </a>
+      <div class="navbar-actions">
+        <div class="user-badge">
+          <span>👤</span>
+          <span id="navUsername">User</span>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="handleLogout()">Logout</button>
+      </div>
+    </nav>
+
+    <div class="main-content">
+      <!-- TAB BAR -->
+      <div style="max-width:900px;margin:1.5rem auto 0;padding:0 2rem">
+        <div class="tab-bar">
+          <button class="tab-btn active" id="tabAnalyze" onclick="switchTab('analyze')">🔬 Analyze</button>
+          <button class="tab-btn" id="tabHistory" onclick="switchTab('history')">📋 History</button>
+        </div>
+      </div>
+
+      <!-- ANALYZE TAB -->
+      <div id="analyzeTab" class="view active">
+        <div class="upload-section">
+          <h2 class="section-title">Freshness Analysis</h2>
+          <p class="section-subtitle">Upload a produce image to get AI-powered freshness grading &amp; dynamic pricing</p>
+
+          <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+            <div class="upload-icon">📤</div>
+            <h3>Drop your image here or click to browse</h3>
+            <p>Supports JPG, PNG, WebP — Max 10MB</p>
+            <input type="file" id="fileInput" accept="image/*" onchange="handleFileSelect(event)">
+          </div>
+
+          <div class="image-preview-wrap" id="previewWrap">
+            <img id="previewImg" src="" alt="Preview">
+            <div class="file-info">
+              <span id="fileName">—</span>
+              <span id="fileSize">—</span>
+            </div>
+          </div>
+
+          <div class="analyze-actions" id="analyzeActions" style="display:none">
+            <button class="btn btn-primary btn-lg" onclick="runAnalysis()" id="analyzeBtn">🔬 Analyze Freshness</button>
+            <button class="btn btn-secondary" onclick="clearUpload()">✕ Clear</button>
+          </div>
+        </div>
+
+        <!-- RESULTS -->
+        <div class="results-section" id="resultsSection">
+          <h2 class="section-title" style="font-size:1.4rem">Analysis Results</h2>
+          <p class="section-subtitle" id="latencyInfo"></p>
+
+          <div class="results-grid">
+            <!-- Freshness Score Card -->
+            <div class="result-card" style="text-align:center">
+              <div class="card-header" style="justify-content:center">
+                <div class="card-icon" style="background:rgba(34,197,94,0.12)">🎯</div>
+                <h3>Freshness Score</h3>
+              </div>
+              <div class="score-ring" id="scoreRing">
+                <svg viewBox="0 0 100 100">
+                  <circle class="bg" cx="50" cy="50" r="42"/>
+                  <circle class="fg" id="scoreCircle" cx="50" cy="50" r="42"
+                    stroke-dasharray="264" stroke-dashoffset="264"/>
+                </svg>
+                <div class="score-text" id="scoreText">0</div>
+              </div>
+              <div id="gradeBadge" class="grade-badge grade-prime">Prime</div>
+              <div style="margin-top:0.8rem;font-size:0.85rem;color:var(--text-secondary)">
+                Confidence: <strong id="confidenceVal">—</strong>
+              </div>
+            </div>
+
+            <!-- Pricing Card -->
+            <div class="result-card">
+              <div class="card-header">
+                <div class="card-icon" style="background:rgba(59,130,246,0.12)">💰</div>
+                <h3>Dynamic Pricing</h3>
+              </div>
+              <div class="result-row">
+                <span class="result-label">Produce Type</span>
+                <span class="result-value" id="resProduceType">—</span>
+              </div>
+              <div class="result-row">
+                <span class="result-label">Action</span>
+                <span class="result-value" id="resAction">—</span>
+              </div>
+              <div class="pricing-highlight">
+                <div class="price-original" id="resBasePrice">—</div>
+                <div class="price-final" id="resFinalPrice">—</div>
+                <div class="price-label" id="resPriceLabel" style="background:rgba(34,197,94,0.12);color:#22c55e">—</div>
+              </div>
+            </div>
+
+            <!-- Visual Analysis Card -->
+            <div class="result-card">
+              <div class="card-header">
+                <div class="card-icon" style="background:rgba(139,92,246,0.12)">🔍</div>
+                <h3>Visual Analysis</h3>
+              </div>
+              <div class="result-row">
+                <span class="result-label">Color</span>
+                <span class="result-value" id="resColor" style="font-weight:400;font-size:0.85rem;max-width:60%;text-align:right">—</span>
+              </div>
+              <div class="result-row">
+                <span class="result-label">Texture</span>
+                <span class="result-value" id="resTexture" style="font-weight:400;font-size:0.85rem;max-width:60%;text-align:right">—</span>
+              </div>
+              <div class="result-row">
+                <span class="result-label">Defects</span>
+                <span class="result-value" id="resDefects" style="font-weight:400;font-size:0.85rem;max-width:60%;text-align:right">—</span>
+              </div>
+            </div>
+
+            <!-- Discount Card -->
+            <div class="result-card" style="text-align:center">
+              <div class="card-header" style="justify-content:center">
+                <div class="card-icon" style="background:rgba(245,158,11,0.12)">🏷️</div>
+                <h3>Discount</h3>
+              </div>
+              <div style="font-size:3rem;font-weight:800;color:var(--accent-orange);margin:0.5rem 0" id="resDiscount">0%</div>
+              <p style="font-size:0.85rem;color:var(--text-secondary)" id="resDiscountDesc">No discount applied</p>
+            </div>
+
+            <!-- Reasoning Card (full width) -->
+            <div class="result-card-full">
+              <div class="card-header">
+                <div class="card-icon" style="background:rgba(16,185,129,0.12)">🧠</div>
+                <h3>AI Reasoning</h3>
+              </div>
+              <div class="reasoning-text" id="resReasoning">—</div>
+            </div>
+          </div>
+
+          <div style="text-align:center;margin-top:1rem">
+            <button class="btn btn-primary" onclick="clearUpload();document.getElementById('resultsSection').style.display='none'">
+              ⬆ Analyze Another
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- HISTORY TAB -->
+      <div id="historyTab" class="view">
+        <div class="history-section">
+          <div class="history-header">
+            <div>
+              <h2 class="section-title" style="font-size:1.4rem">Analysis History</h2>
+              <p class="section-subtitle" style="margin-bottom:0">Your past freshness analyses</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="loadHistory()">↻ Refresh</button>
+          </div>
+          <div class="history-list" id="historyList"></div>
+          <div class="history-pagination" id="historyPagination"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ===== STATE =====
+let token = localStorage.getItem('fp_token') || '';
+let username = localStorage.getItem('fp_user') || '';
+let selectedFile = null;
+let historyPage = 1;
+
+// ===== INIT =====
+if (token) showApp(); else showAuth();
+
+// ===== AUTH =====
+function showAuth() {
+  document.getElementById('authView').classList.add('active');
+  document.getElementById('appView').classList.remove('active');
+}
+function showApp() {
+  document.getElementById('authView').classList.remove('active');
+  document.getElementById('appView').classList.add('active');
+  document.getElementById('navUsername').textContent = username;
+}
+function toggleAuthForm() {
+  const lf = document.getElementById('loginForm');
+  const rf = document.getElementById('registerForm');
+  const isLogin = lf.style.display !== 'none';
+  lf.style.display = isLogin ? 'none' : '';
+  rf.style.display = isLogin ? '' : 'none';
+  document.getElementById('authSubtitle').textContent = isLogin ? 'Create your account' : 'Sign in to your account';
+  document.getElementById('authToggleText').textContent = isLogin ? 'Already have an account?' : "Don't have an account?";
+  document.getElementById('authToggleLink').textContent = isLogin ? 'Sign in' : 'Sign up';
+  hideAuthError();
+}
+function showAuthError(msg) {
+  const el = document.getElementById('authError');
+  el.textContent = msg; el.style.display = 'block';
+}
+function hideAuthError() { document.getElementById('authError').style.display = 'none'; }
+
+async function handleLogin(e) {
+  e.preventDefault(); hideAuthError();
+  const btn = document.getElementById('loginBtn');
+  btn.disabled = true; btn.textContent = 'Signing in...';
+  try {
+    const res = await fetch('/auth/login', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ username: document.getElementById('loginUser').value, password: document.getElementById('loginPass').value })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Login failed');
+    token = data.access_token; username = data.username;
+    localStorage.setItem('fp_token', token);
+    localStorage.setItem('fp_user', username);
+    showApp(); toast('Welcome back, ' + username + '!', 'success');
+  } catch (err) { showAuthError(err.message); }
+  finally { btn.disabled = false; btn.textContent = 'Sign In'; }
+  return false;
+}
+
+async function handleRegister(e) {
+  e.preventDefault(); hideAuthError();
+  const btn = document.getElementById('regBtn');
+  btn.disabled = true; btn.textContent = 'Creating account...';
+  try {
+    const res = await fetch('/auth/register', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        username: document.getElementById('regUser').value,
+        email: document.getElementById('regEmail').value,
+        password: document.getElementById('regPass').value
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Registration failed');
+    toast('Account created! Please sign in.', 'success');
+    toggleAuthForm();
+  } catch (err) { showAuthError(err.message); }
+  finally { btn.disabled = false; btn.textContent = 'Create Account'; }
+  return false;
+}
+
+function handleLogout() {
+  token = ''; username = '';
+  localStorage.removeItem('fp_token');
+  localStorage.removeItem('fp_user');
+  showAuth(); toast('Signed out', 'success');
+}
+
+// ===== TABS =====
+function switchTab(tab) {
+  document.getElementById('tabAnalyze').classList.toggle('active', tab === 'analyze');
+  document.getElementById('tabHistory').classList.toggle('active', tab === 'history');
+  document.getElementById('analyzeTab').classList.toggle('active', tab === 'analyze');
+  document.getElementById('historyTab').classList.toggle('active', tab === 'history');
+  if (tab === 'history') loadHistory();
+}
+
+// ===== FILE UPLOAD =====
+const uploadZone = document.getElementById('uploadZone');
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('drag-over');
+  if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+});
+
+function handleFileSelect(e) { if (e.target.files.length) setFile(e.target.files[0]); }
+
+function setFile(file) {
+  if (!file.type.startsWith('image/')) { toast('Please select an image file', 'error'); return; }
+  if (file.size > 10 * 1024 * 1024) { toast('File too large (max 10MB)', 'error'); return; }
+  selectedFile = file;
+  const reader = new FileReader();
+  reader.onload = e => {
+    document.getElementById('previewImg').src = e.target.result;
+    document.getElementById('previewWrap').style.display = 'block';
+    document.getElementById('fileName').textContent = file.name;
+    document.getElementById('fileSize').textContent = (file.size / 1024).toFixed(1) + ' KB';
+    document.getElementById('analyzeActions').style.display = 'flex';
+    document.getElementById('resultsSection').style.display = 'none';
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearUpload() {
+  selectedFile = null;
+  document.getElementById('previewWrap').style.display = 'none';
+  document.getElementById('analyzeActions').style.display = 'none';
+  document.getElementById('fileInput').value = '';
+}
+
+// ===== ANALYSIS =====
+async function runAnalysis() {
+  if (!selectedFile) return;
+  const overlay = document.getElementById('loadingOverlay');
+  overlay.classList.add('active');
+  try {
+    const fd = new FormData();
+    fd.append('image', selectedFile);
+    const res = await fetch('/analyze/', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token },
+      body: fd
+    });
+    if (res.status === 401) { handleLogout(); toast('Session expired, please sign in again', 'error'); return; }
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Analysis failed');
+    displayResults(data);
+    toast('Analysis complete!', 'success');
+  } catch (err) { toast(err.message, 'error'); }
+  finally { overlay.classList.remove('active'); }
+}
+
+function displayResults(data) {
+  const f = data.freshness, p = data.pricing;
+  document.getElementById('resultsSection').style.display = 'block';
+  document.getElementById('latencyInfo').textContent = `Completed in ${(data.latency_ms / 1000).toFixed(1)}s`;
+
+  // Score ring
+  const score = f.freshness_score;
+  const circle = document.getElementById('scoreCircle');
+  const offset = 264 - (264 * score / 100);
+  const color = score >= 86 ? '#22c55e' : score >= 61 ? '#f59e0b' : score >= 36 ? '#f97316' : '#ef4444';
+  circle.style.stroke = color;
+  circle.style.strokeDashoffset = '264';
+  setTimeout(() => circle.style.strokeDashoffset = offset, 50);
+  document.getElementById('scoreText').textContent = score;
+  document.getElementById('scoreText').style.color = color;
+
+  // Grade badge
+  const badge = document.getElementById('gradeBadge');
+  badge.textContent = f.freshness_grade;
+  badge.className = 'grade-badge grade-' + f.freshness_grade.toLowerCase().replace(' ', '-');
+
+  document.getElementById('confidenceVal').textContent = (f.confidence * 100).toFixed(1) + '%';
+  document.getElementById('resProduceType').textContent = p.produce_type;
+  document.getElementById('resAction').textContent = p.action.toUpperCase();
+  document.getElementById('resBasePrice').textContent = 'Rp ' + p.base_price.toLocaleString('id-ID');
+  document.getElementById('resFinalPrice').textContent = 'Rp ' + p.final_price.toLocaleString('id-ID');
+
+  const label = document.getElementById('resPriceLabel');
+  label.textContent = p.price_label;
+  if (p.action === 'remove') { label.style.background = 'rgba(239,68,68,0.15)'; label.style.color = '#ef4444'; }
+  else if (p.action === 'clearance') { label.style.background = 'rgba(249,115,22,0.15)'; label.style.color = '#f97316'; }
+  else if (p.action === 'discount') { label.style.background = 'rgba(245,158,11,0.15)'; label.style.color = '#f59e0b'; }
+  else { label.style.background = 'rgba(34,197,94,0.15)'; label.style.color = '#22c55e'; }
+
+  document.getElementById('resColor').textContent = f.color_description;
+  document.getElementById('resTexture').textContent = f.texture_description;
+  document.getElementById('resDefects').textContent = f.defects_found;
+  document.getElementById('resDiscount').textContent = p.discount_percent + '%';
+  document.getElementById('resDiscountDesc').textContent = p.discount_percent === 0 ? 'No discount applied' : `Saving Rp ${(p.base_price - p.final_price).toLocaleString('id-ID')}`;
+  document.getElementById('resReasoning').textContent = f.reasoning;
+
+  document.getElementById('resultsSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ===== HISTORY =====
+async function loadHistory() {
+  const list = document.getElementById('historyList');
+  list.innerHTML = '<div class="history-empty" style="animation:pulse 1s infinite">Loading...</div>';
+  try {
+    const res = await fetch(`/history/?page=${historyPage}&limit=15`, {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if (res.status === 401) { handleLogout(); return; }
+    const data = await res.json();
+    if (!data.items.length) { list.innerHTML = '<div class="history-empty">📭 No analysis history yet.<br>Upload an image to get started!</div>'; return; }
+
+    list.innerHTML = data.items.map(item => {
+      const icon = item.produce_type === 'Banana' ? '🍌' : item.produce_type === 'Tomato' ? '🍅' : '🥬';
+      const gc = item.freshness_grade === 'Prime' ? 'grade-prime' : item.freshness_grade === 'Mature' ? 'grade-mature' : item.freshness_grade === 'Near Expiry' ? 'grade-near-expiry' : 'grade-spoiled';
+      const raw = item.created_at.endsWith('Z') ? item.created_at : item.created_at + 'Z';
+      const d = new Date(raw);
+      return `<div class="history-item">
+        <div class="h-icon" style="background:rgba(34,197,94,0.08)">${icon}</div>
+        <div class="h-info">
+          <h4>${item.produce_type} <span class="grade-badge ${gc}" style="font-size:0.7rem;vertical-align:middle;margin-left:6px">${item.freshness_grade}</span></h4>
+          <p>Score: ${item.freshness_score}/100 · Confidence: ${(item.confidence*100).toFixed(0)}%</p>
+        </div>
+        <div class="h-meta">
+          <div class="h-price">Rp ${item.final_price.toLocaleString('id-ID')}</div>
+          <div class="h-date">${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</div>
+        </div>
+        <button class="h-delete" onclick="event.stopPropagation();deleteHistory(${item.id})" title="Delete">🗑</button>
+      </div>`;
+    }).join('');
+
+    // Pagination
+    const totalPages = Math.ceil(data.total / 15);
+    const pag = document.getElementById('historyPagination');
+    if (totalPages > 1) {
+      pag.innerHTML = `
+        <button class="btn btn-secondary btn-sm" ${historyPage<=1?'disabled':''} onclick="historyPage--;loadHistory()">← Prev</button>
+        <span style="font-size:0.85rem;color:var(--text-secondary)">Page ${historyPage} of ${totalPages}</span>
+        <button class="btn btn-secondary btn-sm" ${historyPage>=totalPages?'disabled':''} onclick="historyPage++;loadHistory()">Next →</button>`;
+    } else { pag.innerHTML = ''; }
+  } catch (err) { list.innerHTML = '<div class="history-empty">Failed to load history</div>'; }
+}
+
+async function deleteHistory(id) {
+  try {
+    await fetch(`/history/${id}`, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + token } });
+    toast('Item deleted', 'success'); loadHistory();
+  } catch (err) { toast('Failed to delete', 'error'); }
+}
+
+// ===== TOAST =====
+function toast(msg, type = 'success') {
+  const container = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.innerHTML = `<span>${type === 'success' ? '✅' : '❌'}</span> ${msg}`;
+  container.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateX(40px)'; setTimeout(() => el.remove(), 300); }, 3500);
+}
+</script>
+</body>
+</html>
